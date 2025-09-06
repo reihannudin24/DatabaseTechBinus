@@ -1,0 +1,130 @@
+
+
+CREATE TABLE companies (
+                           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                           name VARCHAR(255) NOT NULL,
+                           slug VARCHAR(255),
+                           created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                           updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE employees (
+                           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                           employee_number VARCHAR(64) NOT NULL UNIQUE,
+                           name VARCHAR(255) NOT NULL,
+                           address TEXT,
+                           phone_number VARCHAR(64),
+                           company_id BIGINT UNSIGNED NOT NULL,
+                           created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                           updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                           CONSTRAINT fk_employees_company
+                               FOREIGN KEY (company_id) REFERENCES companies(id)
+                                   ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE suppliers (
+                           id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                           supplier_code VARCHAR(64) NOT NULL UNIQUE,
+                           name VARCHAR(255) NOT NULL,
+                           dispatcher VARCHAR(255),
+                           phone_number VARCHAR(64),
+                           created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                           updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE products (
+                          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                          name VARCHAR(255) NOT NULL UNIQUE,
+                          unit VARCHAR(32) DEFAULT 'kg',
+                          created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                          updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE product_inventory (
+                                   company_id BIGINT UNSIGNED NOT NULL,
+                                   product_id BIGINT UNSIGNED NOT NULL,
+                                   stock_qty DECIMAL(12,3) NOT NULL DEFAULT 0 CHECK (stock_qty >= 0),
+                                   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                                   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                                   PRIMARY KEY (company_id, product_id),
+                                   CONSTRAINT fk_pinv_company  FOREIGN KEY (company_id) REFERENCES companies(id)
+                                       ON UPDATE CASCADE ON DELETE RESTRICT,
+                                   CONSTRAINT fk_pinv_product  FOREIGN KEY (product_id) REFERENCES products(id)
+                                       ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Opsional: katalog produk per supplier (bisa dipakai untuk referensi harga default)
+CREATE TABLE supplier_products (
+                                   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                                   supplier_id BIGINT UNSIGNED NOT NULL,
+                                   product_id BIGINT UNSIGNED NOT NULL,
+                                   last_price DECIMAL(12,2) DEFAULT NULL,
+                                   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                                   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                                   UNIQUE KEY uk_supplier_product (supplier_id, product_id),
+                                   CONSTRAINT fk_supprod_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+                                       ON UPDATE CASCADE ON DELETE RESTRICT,
+                                   CONSTRAINT fk_supprod_product  FOREIGN KEY (product_id)  REFERENCES products(id)
+                                       ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE receipts (
+                          id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                          receipt_number VARCHAR(64) NOT NULL UNIQUE,          -- nomor penerimaan unik
+                          company_id BIGINT UNSIGNED NOT NULL,
+                          supplier_id BIGINT UNSIGNED NOT NULL,
+                          employee_id BIGINT UNSIGNED NOT NULL,                -- ditangani 1 karyawan
+                          received_at DATETIME(3) NOT NULL,
+                          created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                          updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                          CONSTRAINT fk_receipts_company  FOREIGN KEY (company_id) REFERENCES companies(id)
+                              ON UPDATE CASCADE ON DELETE RESTRICT,
+                          CONSTRAINT fk_receipts_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+                              ON UPDATE CASCADE ON DELETE RESTRICT,
+                          CONSTRAINT fk_receipts_employee FOREIGN KEY (employee_id) REFERENCES employees(id)
+                              ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE receipt_items (
+                               id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                               receipt_id BIGINT UNSIGNED NOT NULL,
+                               product_id BIGINT UNSIGNED NOT NULL,
+                               quantity DECIMAL(12,3) NOT NULL CHECK (quantity > 0),          -- bisa kg
+                               unit_price DECIMAL(12,2) NOT NULL CHECK (unit_price >= 0),
+                               line_total DECIMAL(14,2) AS (ROUND(quantity * unit_price, 2)) STORED,
+                               created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                               updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                               UNIQUE KEY uk_receipt_product (receipt_id, product_id),        -- 1 produk sekali per receipt
+                               CONSTRAINT fk_ritems_receipt FOREIGN KEY (receipt_id) REFERENCES receipts(id)
+                                   ON UPDATE CASCADE ON DELETE RESTRICT,
+                               CONSTRAINT fk_ritems_product FOREIGN KEY (product_id) REFERENCES products(id)
+                                   ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE usages (
+                        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        usage_number VARCHAR(64) NOT NULL UNIQUE,            -- nomor pemakaian (opsional tapi rapi)
+                        company_id BIGINT UNSIGNED NOT NULL,
+                        employee_id BIGINT UNSIGNED NOT NULL,                -- siapa yang menggunakan
+                        used_at DATETIME(3) NOT NULL,
+                        created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                        updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                        CONSTRAINT fk_usages_company  FOREIGN KEY (company_id) REFERENCES companies(id)
+                            ON UPDATE CASCADE ON DELETE RESTRICT,
+                        CONSTRAINT fk_usages_employee FOREIGN KEY (employee_id) REFERENCES employees(id)
+                            ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE usage_items (
+                             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                             usage_id BIGINT UNSIGNED NOT NULL,
+                             product_id BIGINT UNSIGNED NOT NULL,
+                             quantity DECIMAL(12,3) NOT NULL CHECK (quantity > 0),
+                             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                             updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+                             UNIQUE KEY uk_usage_product (usage_id, product_id),
+                             CONSTRAINT fk_uitems_usage  FOREIGN KEY (usage_id)  REFERENCES usages(id)
+                                 ON UPDATE CASCADE ON DELETE RESTRICT,
+                             CONSTRAINT fk_uitems_product FOREIGN KEY (product_id) REFERENCES products(id)
+                                 ON UPDATE CASCADE ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
